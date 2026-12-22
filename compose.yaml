@@ -1,0 +1,32 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: vegham
+      POSTGRES_USER: vegham
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run setup.sh first}
+    volumes:
+      - db:/var/lib/postgresql/data
+      - ./api/schema.sql:/docker-entrypoint-initdb.d/01.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U vegham']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgres://vegham:${DB_PASSWORD}@db:5432/vegham?sslmode=disable
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?run setup.sh first}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports: ['127.0.0.1:8080:8080']
+  admin:
+    build: ./admin
+    environment:
+      API_URL: http://api:8080
+    ports: ['127.0.0.1:3000:3000']
+    depends_on: [api]
+volumes:
+  db:

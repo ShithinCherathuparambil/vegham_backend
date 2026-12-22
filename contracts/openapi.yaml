@@ -1,0 +1,315 @@
+openapi: 3.1.0
+info:
+  title: Vegham API
+  version: 1.0.0
+  description: Vegham Backend API for Admin Panel and Mobile Clients
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local host API
+  - url: http://api:8080/api/v1
+    description: Docker Compose internal API
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        fields:
+          type: object
+          additionalProperties: { type: string }
+        request_id: { type: string }
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { $ref: '#/components/schemas/ErrorDetail' }
+    PaginationMeta:
+      type: object
+      required: [page, page_size, total]
+      properties:
+        page: { type: integer }
+        page_size: { type: integer }
+        total: { type: integer }
+    Category:
+      type: object
+      required: [id, kind, name]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [shop, product] }
+        name: { type: string }
+    UserSummary:
+      type: object
+      required: [id, role, must_change_password]
+      properties:
+        id: { type: string, format: uuid }
+        role: { type: string, enum: [admin, owner] }
+        must_change_password: { type: boolean }
+        name: { type: string }
+        email: { type: string, format: email }
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token, expires_in, user]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in: { type: integer }
+        user: { $ref: '#/components/schemas/UserSummary' }
+    OwnerInfo:
+      type: object
+      required: [id, name, email, mobile]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        mobile: { type: string }
+    ShopCategoryRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+    Shop:
+      type: object
+      required: [id, owner, name, category, address, zone, approval_status, is_active, version, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        owner: { $ref: '#/components/schemas/OwnerInfo' }
+        name: { type: string }
+        category: { $ref: '#/components/schemas/ShopCategoryRef' }
+        address: { type: string }
+        zone: { type: integer, minimum: 1, maximum: 6 }
+        photo_id: { type: [string, 'null'], format: uuid }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        approval_status: { type: string, enum: [pending, approved, rejected] }
+        is_active: { type: boolean }
+        rejection_reason: { type: [string, 'null'] }
+        version: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Product:
+      type: object
+      required: [id, shop_id, category_id, name, selling_price_minor, unit, quantity, manual_available, available, version, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        shop_id: { type: string, format: uuid }
+        category_id: { type: string, format: uuid }
+        category_name: { type: string }
+        name: { type: string }
+        image_id: { type: [string, 'null'], format: uuid }
+        selling_price_minor: { type: integer, minimum: 1 }
+        offer_price_minor: { type: [integer, 'null'], minimum: 0 }
+        unit: { type: string, enum: [kg, gram, litre, ml, piece] }
+        quantity: { type: string }
+        description: { type: string }
+        manual_available: { type: boolean }
+        available: { type: boolean }
+        version: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    DashboardMetrics:
+      type: object
+      required: [total_shops, active_shops, pending_shops, rejected_shops, total_products]
+      properties:
+        total_shops: { type: integer }
+        active_shops: { type: integer }
+        pending_shops: { type: integer }
+        rejected_shops: { type: integer }
+        total_products: { type: integer }
+    RegistrationUploadResponse:
+      type: object
+      required: [media_id, registration_ticket, expires_at]
+      properties:
+        media_id: { type: string, format: uuid }
+        registration_ticket: { type: string }
+        expires_at: { type: string, format: date-time }
+    MediaUploadResponse:
+      type: object
+      required: [id, mime, size]
+      properties:
+        id: { type: string, format: uuid }
+        mime: { type: string }
+        size: { type: integer }
+paths:
+  /catalog:
+    get:
+      summary: List categories by kind
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema: { type: string, enum: [shop, product] }
+      responses:
+        '200':
+          description: Category list
+  /auth/registration-upload:
+    post:
+      summary: Upload shop photo before registration
+      responses:
+        '201':
+          description: Upload ticket created
+  /auth/register:
+    post:
+      summary: Register owner and pending shop
+      responses:
+        '201':
+          description: Owner and shop created
+  /auth/login:
+    post:
+      summary: Authenticate user
+      responses:
+        '200':
+          description: Token pair
+  /auth/refresh:
+    post:
+      summary: Rotate refresh token
+      responses:
+        '200':
+          description: New token pair
+  /auth/logout:
+    post:
+      summary: Revoke session family
+      responses:
+        '204':
+          description: Logged out
+  /auth/me:
+    get:
+      summary: Get current authenticated user
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Current user
+  /auth/change-password:
+    post:
+      summary: Change password
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: Password changed
+  /owner/shop:
+    get:
+      summary: Get own shop
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Owner shop
+    patch:
+      summary: Update pending or rejected shop
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Updated shop
+  /owner/shop/resubmit:
+    post:
+      summary: Resubmit rejected shop
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Resubmitted shop
+  /owner/products:
+    get:
+      summary: List own shop products
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Product list
+    post:
+      summary: Create product
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201':
+          description: Created product
+  /owner/products/{id}:
+    get:
+      summary: Get own product
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Product
+    patch:
+      summary: Update own product
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Updated product
+    delete:
+      summary: Soft delete own product
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204':
+          description: Deleted
+  /media:
+    post:
+      summary: Upload authenticated media
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201':
+          description: Uploaded media
+  /media/{id}:
+    get:
+      summary: Download authorized media
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Binary image
+  /admin/dashboard:
+    get:
+      summary: Get dashboard metrics
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Dashboard metrics
+  /admin/shops:
+    get:
+      summary: List shops with filters
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Paginated shops
+    post:
+      summary: Create shop and owner
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201':
+          description: Created shop
+  /admin/shops/{id}:
+    get:
+      summary: Get shop details
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Shop details
+    patch:
+      summary: Edit shop details
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Updated shop
+  /admin/shops/{id}/approval:
+    post:
+      summary: Approve or reject shop
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Updated shop
+  /admin/shops/{id}/activation:
+    post:
+      summary: Activate or deactivate approved shop
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Updated shop
+  /admin/shops/{id}/products:
+    get:
+      summary: List shop products (read-only)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Paginated products
