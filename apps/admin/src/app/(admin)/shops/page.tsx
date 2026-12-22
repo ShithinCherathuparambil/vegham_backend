@@ -7,12 +7,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, RotateCcw, Store } from "lucide-react";
 import { bffFetch, ApiError } from "@/shared/lib/bffClient";
 import { createShopSchema } from "@/shared/validation/schemas";
+import { useToast } from "@/shared/ui/ToastProvider";
+import { Skeleton } from "@/shared/ui/Skeleton";
+import { LocationPicker } from "@/shared/ui/LocationPicker";
 import type { Category, PaginatedResponse, Shop } from "@/shared/types/api";
 
 export default function ShopsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
+  const { toast } = useToast();
 
   const [qInput, setQInput] = useState(searchParams.get("q") || "");
   const [debouncedQ, setDebouncedQ] = useState(qInput);
@@ -181,7 +185,11 @@ export default function ShopsPage() {
           </thead>
           <tbody className="divide-y divide-[#101713]/10">
             {isLoading ? (
-              <tr><td colSpan={7} className="px-4 py-8 text-center text-[#68776D]">Loading shops...</td></tr>
+              Array.from({ length: 4 }).map((_, i) => (
+                <tr key={i}>
+                  <td colSpan={7} className="px-4 py-3"><Skeleton className="h-8 w-full" /></td>
+                </tr>
+              ))
             ) : shops.length === 0 ? (
               <tr><td colSpan={7} className="px-4 py-8 text-center text-[#68776D]">No shops match your filters.</td></tr>
             ) : (
@@ -280,6 +288,7 @@ export default function ShopsPage() {
           onClose={() => setCreateOpen(false)}
           onCreated={() => {
             setCreateOpen(false);
+            toast("Shop created in pending status", "success");
             queryClient.invalidateQueries({ queryKey: ["admin", "shops"] });
             queryClient.invalidateQueries({ queryKey: ["admin", "dashboard"] });
           }}
@@ -392,10 +401,13 @@ function CreateShopModal({
               className="min-h-[44px] rounded-xl border border-[#101713]/20 px-3 text-sm"
             />
             <input
-              placeholder="Mobile"
+              placeholder="Mobile (10 digits)"
               required
+              inputMode="numeric"
+              maxLength={10}
+              pattern="[6-9][0-9]{9}"
               value={form.mobile}
-              onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+              onChange={(e) => setForm({ ...form, mobile: e.target.value.replace(/\D/g, "").slice(0, 10) })}
               className="min-h-[44px] rounded-xl border border-[#101713]/20 px-3 text-sm"
             />
           </div>
@@ -410,7 +422,7 @@ function CreateShopModal({
             />
             <input
               type="password"
-              placeholder="Temp Password (12+ chars)"
+              placeholder="Temp Password (8+ chars)"
               required
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -451,34 +463,27 @@ function CreateShopModal({
             onChange={(e) => setForm({ ...form, address: e.target.value })}
             className="w-full min-h-[44px] rounded-xl border border-[#101713]/20 px-3 text-sm"
           />
-          <div className="grid grid-cols-2 gap-3">
-            <input
-              type="number"
-              step="any"
-              placeholder="Latitude"
-              required
-              value={form.latitude}
-              onChange={(e) => setForm({ ...form, latitude: e.target.value })}
-              className="min-h-[44px] rounded-xl border border-[#101713]/20 px-3 text-sm"
-            />
-            <input
-              type="number"
-              step="any"
-              placeholder="Longitude"
-              required
-              value={form.longitude}
-              onChange={(e) => setForm({ ...form, longitude: e.target.value })}
-              className="min-h-[44px] rounded-xl border border-[#101713]/20 px-3 text-sm"
-            />
-          </div>
+          <LocationPicker
+            latitude={form.latitude}
+            longitude={form.longitude}
+            onChange={(lat, lng) => setForm({ ...form, latitude: lat, longitude: lng })}
+          />
           <div>
-            <label className="block text-xs font-medium text-[#68776D] mb-1">Shop Photo (JPEG/PNG/WebP, max 5MB)</label>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
-              className="text-sm"
-            />
+            <label className="block text-xs font-medium text-[#68776D] mb-1.5">Shop Photo (JPEG/PNG/WebP, max 5MB)</label>
+            <div className="flex items-center gap-3">
+              <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl border border-[#101713]/20 bg-white px-4 text-xs font-semibold text-[#101713] hover:bg-[#F7F8EF]">
+                Choose Photo
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
+                  className="sr-only"
+                />
+              </label>
+              <span className="text-xs text-[#68776D] truncate max-w-[200px]">
+                {photoFile ? photoFile.name : "No file chosen"}
+              </span>
+            </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={onClose} className="min-h-[44px] rounded-xl border border-[#101713]/15 px-4 text-sm">

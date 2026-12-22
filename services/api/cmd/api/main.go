@@ -22,6 +22,7 @@ import (
 	"vegham/api/internal/platform/storage"
 	"vegham/api/internal/products"
 	"vegham/api/internal/shops"
+	"vegham/api/internal/zones"
 )
 
 func main() {
@@ -55,6 +56,7 @@ func main() {
 	shopH := shops.NewHandler(pool)
 	prodH := products.NewHandler(pool)
 	mediaH := media.NewHandler(pool, st, cfg.MaxUploadBytes)
+	zoneH := zones.NewHandler(pool)
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
@@ -93,6 +95,7 @@ func main() {
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/catalog", catH.List)
+		r.Get("/zones", prodH.AdminListZones)
 		r.Post("/auth/registration-upload", authH.RegistrationUpload)
 		r.Post("/auth/register", authH.Register)
 		r.Post("/auth/login", authH.Login)
@@ -126,6 +129,14 @@ func main() {
 			r.Group(func(r chi.Router) {
 				r.Use(auth.RequireRole("admin"))
 				r.Get("/admin/dashboard", dashH.GetMetrics)
+				r.Get("/admin/categories", prodH.AdminListCategories)
+				r.Post("/admin/categories", prodH.AdminCreateCategory)
+				r.Patch("/admin/categories/{id}", prodH.AdminUpdateCategory)
+				r.Delete("/admin/categories/{id}", prodH.AdminDeleteCategory)
+				r.Get("/admin/zones", prodH.AdminListZones)
+				r.Post("/admin/zones", prodH.AdminCreateZone)
+				r.Patch("/admin/zones/{id}", prodH.AdminUpdateZone)
+				r.Delete("/admin/zones/{id}", prodH.AdminDeleteZone)
 				r.Get("/admin/shops", shopH.AdminList)
 				r.Post("/admin/shops", shopH.AdminCreate)
 				r.Get("/admin/shops/{id}", shopH.AdminGet)
@@ -133,6 +144,17 @@ func main() {
 				r.Post("/admin/shops/{id}/approval", shopH.AdminApproval)
 				r.Post("/admin/shops/{id}/activation", shopH.AdminActivation)
 				r.Get("/admin/shops/{id}/products", prodH.AdminListByShop)
+				r.Post("/admin/shops/{id}/products", prodH.AdminCreateByShop)
+				r.Patch("/admin/shops/{id}/products/{productId}", prodH.AdminPatchByShop)
+				r.Delete("/admin/shops/{id}/products/{productId}", prodH.AdminDeleteByShop)
+				r.Get("/admin/categories", catH.AdminListAll)
+				r.Post("/admin/categories", catH.AdminCreate)
+				r.Patch("/admin/categories/{id}", catH.AdminPatch)
+				r.Delete("/admin/categories/{id}", catH.AdminDelete)
+				r.Get("/admin/zones", zoneH.AdminList)
+				r.Post("/admin/zones", zoneH.AdminCreate)
+				r.Patch("/admin/zones/{id}", zoneH.AdminPatch)
+				r.Delete("/admin/zones/{id}", zoneH.AdminDelete)
 			})
 		})
 	})

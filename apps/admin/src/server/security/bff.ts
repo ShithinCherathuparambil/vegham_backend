@@ -24,6 +24,15 @@ export function isAllowedBffRoute(method: string, segments: string[]): boolean {
   if (method === "POST" && path === "/auth/change-password") return true;
   if (method === "GET" && path === "/admin/dashboard") return true;
   if ((method === "GET" || method === "POST") && path === "/admin/shops") return true;
+  if ((method === "GET" || method === "POST") && (path === "/admin/categories" || path === "/admin/zones")) return true;
+  if (
+    segments.length === 3 &&
+    segments[0] === "admin" &&
+    (segments[1] === "categories" || segments[1] === "zones") &&
+    UUID_RE.test(segments[2])
+  ) {
+    return method === "PATCH" || method === "DELETE";
+  }
   if (method === "POST" && path === "/media") return true;
 
   if (segments.length === 2 && segments[0] === "media" && UUID_RE.test(segments[1]) && method === "GET") {
@@ -48,7 +57,17 @@ export function isAllowedBffRoute(method: string, segments: string[]): boolean {
     UUID_RE.test(segments[2]) &&
     segments[3] === "products"
   ) {
-    return method === "GET";
+    return method === "GET" || method === "POST";
+  }
+  if (
+    segments.length === 5 &&
+    segments[0] === "admin" &&
+    segments[1] === "shops" &&
+    UUID_RE.test(segments[2]) &&
+    segments[3] === "products" &&
+    UUID_RE.test(segments[4])
+  ) {
+    return method === "PATCH" || method === "DELETE";
   }
   return false;
 }
@@ -58,7 +77,11 @@ export function verifyOrigin(req: Request): boolean {
   if (!origin) return true; // Same-origin non-fetch or server-side
   const allowed = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
   try {
-    return new URL(origin).origin === new URL(allowed).origin;
+    const reqUrl = new URL(origin);
+    const allowedUrl = new URL(allowed);
+    if (reqUrl.origin === allowedUrl.origin) return true;
+    const isLocalHost = (h: string) => h === "localhost" || h === "127.0.0.1";
+    return isLocalHost(reqUrl.hostname) && isLocalHost(allowedUrl.hostname) && reqUrl.port === allowedUrl.port;
   } catch {
     return false;
   }

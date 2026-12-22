@@ -12,6 +12,9 @@ export interface Category {
   id: string;
   kind: "shop" | "product";
   name: string;
+  parent_id?: string | null;
+  parent_name?: string | null;
+  allow_all_subcategories?: boolean;
 }
 
 export interface DashboardMetrics {

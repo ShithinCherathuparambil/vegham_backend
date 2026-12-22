@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { LayoutDashboard, Store, LogOut, Menu, X } from "lucide-react";
+import { LayoutDashboard, Store, Tags, MapPin, LogOut, Menu, X } from "lucide-react";
 import { useState } from "react";
 import { bffFetch } from "@/shared/lib/bffClient";
 import type { UserSummary } from "@/shared/types/api";
@@ -24,6 +24,8 @@ export function AdminShell({ user, children }: { user: UserSummary; children: Re
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/shops", label: "Shops", icon: Store },
+    { href: "/categories", label: "Categories", icon: Tags },
+    { href: "/zones", label: "Zones", icon: MapPin },
   ];
 
   const NavContent = () => (

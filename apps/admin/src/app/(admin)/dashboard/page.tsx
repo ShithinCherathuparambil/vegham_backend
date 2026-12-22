@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw, AlertTriangle } from "lucide-react";
 import { bffFetch } from "@/shared/lib/bffClient";
+import { Skeleton } from "@/shared/ui/Skeleton";
 import type { DashboardMetrics } from "@/shared/types/api";
 
 export default function DashboardPage() {
@@ -52,7 +53,8 @@ export default function DashboardPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-[#101713]">Dashboard</h1>
-          <p className="mt-1 text-sm text-[#68776D]">
+          <p className="mt-1 text-sm text-[#68776D] flex items-center gap-2">
+            <span className="inline-block h-2 w-2 rounded-full bg-[#16834A] animate-pulse" aria-hidden="true" />
             Live operational overview · Polls every 5s while visible
           </p>
         </div>
@@ -94,9 +96,11 @@ export default function DashboardPage() {
             className={`rounded-2xl bg-white p-5 border ${c.accent} shadow-sm hover:shadow-md transition-shadow`}
           >
             <p className="text-sm font-medium text-[#68776D]">{c.label}</p>
-            <p className="mt-3 text-3xl font-bold text-[#101713]">
-              {isLoading ? "—" : c.value ?? 0}
-            </p>
+            {isLoading ? (
+              <Skeleton className="mt-3 h-9 w-16" />
+            ) : (
+              <p className="mt-3 text-3xl font-bold text-[#101713]">{c.value ?? 0}</p>
+            )}
           </Link>
         ))}
       </div>

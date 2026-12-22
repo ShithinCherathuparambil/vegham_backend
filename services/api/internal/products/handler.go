@@ -145,6 +145,122 @@ func (h *Handler) listByShop(ctx context.Context, w http.ResponseWriter, r *http
 	httpx.JSONList(w, http.StatusOK, items, httpx.Meta{Page: page, PageSize: pageSize, Total: total})
 }
 
+func (h *Handler) AdminCreateByShop(w http.ResponseWriter, r *http.Request) {
+	shopID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid shop id", nil)
+		return
+	}
+	var req createProductRequest
+	if err := httpx.DecodeStrictJSON(r, &req, 16384); err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid JSON", nil)
+		return
+	}
+	catID, err := uuid.Parse(req.CategoryID)
+	if err != nil || strings.TrimSpace(req.Name) == "" || req.SellingPriceMinor <= 0 {
+		httpx.Error(w, r, http.StatusUnprocessableEntity, "validation_error", "invalid product fields", nil)
+		return
+	}
+	if req.OfferPriceMinor != nil && (*req.OfferPriceMinor < 0 || *req.OfferPriceMinor > req.SellingPriceMinor) {
+		httpx.Error(w, r, http.StatusUnprocessableEntity, "validation_error", "offer_price_minor must be between 0 and selling_price_minor", nil)
+		return
+	}
+
+	var prodID uuid.UUID
+	err = h.pool.QueryRow(r.Context(),
+		`INSERT INTO products (shop_id, category_id, name, image_id, selling_price_minor, offer_price_minor, unit, quantity, description, manual_available)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::numeric, $9, $10) RETURNING id`,
+		shopID, catID, strings.TrimSpace(req.Name), req.ImageID, req.SellingPriceMinor, req.OfferPriceMinor, req.Unit, req.Quantity, req.Description, req.ManualAvailable,
+	).Scan(&prodID)
+	if err != nil {
+		httpx.Error(w, r, http.StatusUnprocessableEntity, "validation_error", "failed to create product: "+err.Error(), nil)
+		return
+	}
+	row := h.pool.QueryRow(r.Context(), `SELECT `+productSelectCols+` FROM products p JOIN categories c ON p.category_id = c.id WHERE p.id = $1`, prodID)
+	dto, _ := scanProduct(row)
+	httpx.JSON(w, http.StatusCreated, dto)
+}
+
+func (h *Handler) AdminPatchByShop(w http.ResponseWriter, r *http.Request) {
+	shopID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid shop id", nil)
+		return
+	}
+	prodID, err := uuid.Parse(chi.URLParam(r, "productId"))
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid product id", nil)
+		return
+	}
+	var req struct {
+		Name              *string    `json:"name"`
+		CategoryID        *uuid.UUID `json:"category_id"`
+		ImageID           *uuid.UUID `json:"image_id"`
+		SellingPriceMinor *int64     `json:"selling_price_minor"`
+		OfferPriceMinor   *int64     `json:"offer_price_minor"`
+		Unit              *string    `json:"unit"`
+		Quantity          *string    `json:"quantity"`
+		Description       *string    `json:"description"`
+		ManualAvailable   *bool      `json:"manual_available"`
+	}
+	if err := httpx.DecodeStrictJSON(r, &req, 16384); err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid JSON", nil)
+		return
+	}
+
+	tag, err := h.pool.Exec(r.Context(), `
+		UPDATE products SET
+			name = COALESCE($1, name),
+			category_id = COALESCE($2, category_id),
+			image_id = COALESCE($3, image_id),
+			selling_price_minor = COALESCE($4, selling_price_minor),
+			offer_price_minor = COALESCE($5, offer_price_minor),
+			unit = COALESCE($6, unit),
+			quantity = COALESCE($7::numeric, quantity),
+			description = COALESCE($8, description),
+			manual_available = COALESCE($9, manual_available),
+			version = version + 1,
+			updated_at = NOW()
+		WHERE id = $10 AND shop_id = $11 AND deleted_at IS NULL`,
+		req.Name, req.CategoryID, req.ImageID, req.SellingPriceMinor, req.OfferPriceMinor,
+		req.Unit, req.Quantity, req.Description, req.ManualAvailable, prodID, shopID,
+	)
+	if err != nil {
+		httpx.Error(w, r, http.StatusUnprocessableEntity, "validation_error", "failed to update product: "+err.Error(), nil)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		httpx.Error(w, r, http.StatusNotFound, "not_found", "product not found", nil)
+		return
+	}
+	row := h.pool.QueryRow(r.Context(), `SELECT `+productSelectCols+` FROM products p JOIN categories c ON p.category_id = c.id WHERE p.id = $1`, prodID)
+	dto, _ := scanProduct(row)
+	httpx.JSON(w, http.StatusOK, dto)
+}
+
+func (h *Handler) AdminDeleteByShop(w http.ResponseWriter, r *http.Request) {
+	shopID, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid shop id", nil)
+		return
+	}
+	prodID, err := uuid.Parse(chi.URLParam(r, "productId"))
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid product id", nil)
+		return
+	}
+	tag, err := h.pool.Exec(r.Context(),
+		`UPDATE products SET deleted_at = NOW(), version = version + 1, updated_at = NOW()
+		 WHERE id = $1 AND shop_id = $2 AND deleted_at IS NULL`,
+		prodID, shopID,
+	)
+	if err != nil || tag.RowsAffected() == 0 {
+		httpx.Error(w, r, http.StatusNotFound, "not_found", "product not found", nil)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *Handler) AdminListByShop(w http.ResponseWriter, r *http.Request) {
 	shopID, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -346,10 +462,19 @@ func (h *Handler) OwnerPatch(w http.ResponseWriter, r *http.Request) {
 			description = COALESCE($6, description),
 			manual_available = COALESCE($7, manual_available),
 			image_id = COALESCE($10::uuid, image_id),
+			category_id = COALESCE(
+				(SELECT c.id FROM categories c
+				 JOIN shops s ON s.id = $9
+				 WHERE c.kind = 'product'
+				   AND (c.parent_id = s.category_id OR c.parent_id IS NULL)
+				   AND (LOWER(c.name) = LOWER($11) OR LOWER(c.name) LIKE '% - ' || LOWER($11))
+				 LIMIT 1),
+				category_id
+			),
 			version = version + 1,
 			updated_at = NOW()
 		WHERE id = $8 AND shop_id = $9 AND deleted_at IS NULL
-	`, req.Name, req.SellingPricePaise, req.OfferPricePaise, req.Unit, req.Quantity, req.Description, req.IsAvailable, prodID, shopID, req.ImageID)
+	`, req.Name, req.SellingPricePaise, req.OfferPricePaise, req.Unit, req.Quantity, req.Description, req.IsAvailable, prodID, shopID, req.ImageID, req.Category)
 	if err != nil || tag.RowsAffected() == 0 {
 		httpx.Error(w, r, http.StatusNotFound, "not_found", "product not found", nil)
 		return
@@ -419,4 +544,159 @@ func (h *Handler) OwnerAnalytics(w http.ResponseWriter, r *http.Request) {
 			},
 		},
 	})
+}
+
+func (h *Handler) AdminListCategories(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.pool.Query(r.Context(), `SELECT id, kind, name FROM categories ORDER BY kind, name`)
+	if err != nil {
+		httpx.Error(w, r, http.StatusInternalServerError, "internal_error", "db error", nil)
+		return
+	}
+	defer rows.Close()
+	type cat struct {
+		ID   uuid.UUID `json:"id"`
+		Kind string    `json:"kind"`
+		Name string    `json:"name"`
+	}
+	out := make([]cat, 0)
+	for rows.Next() {
+		var c cat
+		if err := rows.Scan(&c.ID, &c.Kind, &c.Name); err == nil {
+			out = append(out, c)
+		}
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"data": out})
+}
+
+func (h *Handler) AdminCreateCategory(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Kind string `json:"kind"`
+		Name string `json:"name"`
+	}
+	if err := httpx.DecodeStrictJSON(r, &req, 4096); err != nil || strings.TrimSpace(req.Name) == "" {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid category payload", nil)
+		return
+	}
+	if req.Kind != "shop" && req.Kind != "product" {
+		req.Kind = "product"
+	}
+	var id uuid.UUID
+	err := h.pool.QueryRow(r.Context(), `INSERT INTO categories (kind, name) VALUES ($1, $2) RETURNING id`, req.Kind, strings.TrimSpace(req.Name)).Scan(&id)
+	if err != nil {
+		httpx.Error(w, r, http.StatusConflict, "conflict", "category already exists", nil)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, map[string]any{"data": map[string]any{"id": id, "kind": req.Kind, "name": strings.TrimSpace(req.Name)}})
+}
+
+func (h *Handler) AdminUpdateCategory(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid category id", nil)
+		return
+	}
+	var req struct {
+		Name string `json:"name"`
+	}
+	if err := httpx.DecodeStrictJSON(r, &req, 4096); err != nil || strings.TrimSpace(req.Name) == "" {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid category payload", nil)
+		return
+	}
+	tag, err := h.pool.Exec(r.Context(), `UPDATE categories SET name = $1 WHERE id = $2`, strings.TrimSpace(req.Name), id)
+	if err != nil || tag.RowsAffected() == 0 {
+		httpx.Error(w, r, http.StatusNotFound, "not_found", "category not found", nil)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"data": map[string]any{"id": id, "name": strings.TrimSpace(req.Name)}})
+}
+
+func (h *Handler) AdminDeleteCategory(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid category id", nil)
+		return
+	}
+	_, err = h.pool.Exec(r.Context(), `DELETE FROM categories WHERE id = $1`, id)
+	if err != nil {
+		httpx.Error(w, r, http.StatusConflict, "conflict", "category is in use", nil)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) AdminListZones(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.pool.Query(r.Context(), `SELECT id, number, name, is_active FROM zones ORDER BY number`)
+	if err != nil {
+		httpx.Error(w, r, http.StatusInternalServerError, "internal_error", "db error", nil)
+		return
+	}
+	defer rows.Close()
+	type zone struct {
+		ID       uuid.UUID `json:"id"`
+		Number   int       `json:"number"`
+		Name     string    `json:"name"`
+		IsActive bool      `json:"is_active"`
+	}
+	out := make([]zone, 0)
+	for rows.Next() {
+		var z zone
+		if err := rows.Scan(&z.ID, &z.Number, &z.Name, &z.IsActive); err == nil {
+			out = append(out, z)
+		}
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"data": out})
+}
+
+func (h *Handler) AdminCreateZone(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Number int    `json:"number"`
+		Name   string `json:"name"`
+	}
+	if err := httpx.DecodeStrictJSON(r, &req, 4096); err != nil || req.Number < 1 || strings.TrimSpace(req.Name) == "" {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid zone payload", nil)
+		return
+	}
+	var id uuid.UUID
+	err := h.pool.QueryRow(r.Context(), `INSERT INTO zones (number, name) VALUES ($1, $2) RETURNING id`, req.Number, strings.TrimSpace(req.Name)).Scan(&id)
+	if err != nil {
+		httpx.Error(w, r, http.StatusConflict, "conflict", "zone already exists", nil)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, map[string]any{"data": map[string]any{"id": id, "number": req.Number, "name": strings.TrimSpace(req.Name), "is_active": true}})
+}
+
+func (h *Handler) AdminUpdateZone(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid zone id", nil)
+		return
+	}
+	var req struct {
+		Name     *string `json:"name"`
+		IsActive *bool   `json:"is_active"`
+	}
+	if err := httpx.DecodeStrictJSON(r, &req, 4096); err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid zone payload", nil)
+		return
+	}
+	tag, err := h.pool.Exec(r.Context(), `UPDATE zones SET name = COALESCE($1, name), is_active = COALESCE($2, is_active), updated_at = NOW() WHERE id = $3`, req.Name, req.IsActive, id)
+	if err != nil || tag.RowsAffected() == 0 {
+		httpx.Error(w, r, http.StatusNotFound, "not_found", "zone not found", nil)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"data": map[string]any{"id": id}})
+}
+
+func (h *Handler) AdminDeleteZone(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		httpx.Error(w, r, http.StatusBadRequest, "bad_request", "invalid zone id", nil)
+		return
+	}
+	_, err = h.pool.Exec(r.Context(), `DELETE FROM zones WHERE id = $1`, id)
+	if err != nil {
+		httpx.Error(w, r, http.StatusConflict, "conflict", "zone is in use", nil)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

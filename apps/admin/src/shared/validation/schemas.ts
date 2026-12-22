@@ -16,7 +16,10 @@ export const changePasswordSchema = z.object({
 export const createShopSchema = z.object({
   owner_name: z.string().trim().min(1, "Owner name is required"),
   shop_name: z.string().trim().min(1, "Shop name is required"),
-  mobile: z.string().trim().min(6, "Valid mobile number is required"),
+  mobile: z
+    .string()
+    .trim()
+    .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit Indian mobile number"),
   email: z.string().trim().email("Valid email is required"),
   password: z.string().min(8, "Temporary password must be at least 8 characters"),
   category_id: z.string().uuid("Select a valid category"),
