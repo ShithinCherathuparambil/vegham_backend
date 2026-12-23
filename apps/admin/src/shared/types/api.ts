@@ -42,6 +42,7 @@ export interface Shop {
   };
   address: string;
   zone: number;
+  zone_name?: string;
   photo_id: string | null;
   latitude: number;
   longitude: number;

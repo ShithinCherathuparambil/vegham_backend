@@ -47,6 +47,7 @@ type ShopDTO struct {
 	Category        CategoryRefDTO `json:"category"`
 	Address         string         `json:"address"`
 	Zone            int            `json:"zone"`
+	ZoneName        string         `json:"zone_name"`
 	PhotoID         *uuid.UUID     `json:"photo_id"`
 	Latitude        float64        `json:"latitude"`
 	Longitude       float64        `json:"longitude"`
@@ -60,7 +61,7 @@ type ShopDTO struct {
 
 const shopSelectCols = `
 	s.id, u.id, u.name, u.email, u.phone,
-	s.name, c.id, c.name, s.address, s.zone,
+	s.name, c.id, c.name, s.address, s.zone, COALESCE(z.name, 'Zone ' || s.zone::text),
 	s.photo_id, s.latitude, s.longitude, s.approval_status,
 	s.is_active, s.rejection_reason, s.version, s.created_at, s.updated_at
 `
@@ -70,7 +71,7 @@ func scanShop(row pgx.Row) (ShopDTO, error) {
 	var createdAt, updatedAt time.Time
 	err := row.Scan(
 		&s.ID, &s.Owner.ID, &s.Owner.Name, &s.Owner.Email, &s.Owner.Mobile,
-		&s.Name, &s.Category.ID, &s.Category.Name, &s.Address, &s.Zone,
+		&s.Name, &s.Category.ID, &s.Category.Name, &s.Address, &s.Zone, &s.ZoneName,
 		&s.PhotoID, &s.Latitude, &s.Longitude, &s.ApprovalStatus,
 		&s.IsActive, &s.RejectionReason, &s.Version, &createdAt, &updatedAt,
 	)
@@ -86,6 +87,7 @@ func (h *Handler) fetchShopByID(ctx context.Context, id uuid.UUID) (ShopDTO, err
 		FROM shops s
 		JOIN users u ON s.owner_id = u.id
 		JOIN categories c ON s.category_id = c.id
+		LEFT JOIN zones z ON s.zone = z.number
 		WHERE s.id = $1`, id)
 	return scanShop(row)
 }
@@ -171,6 +173,7 @@ func (h *Handler) AdminList(w http.ResponseWriter, r *http.Request) {
 		 FROM shops s
 		 JOIN users u ON s.owner_id = u.id
 		 JOIN categories c ON s.category_id = c.id
+		 LEFT JOIN zones z ON s.zone = z.number
 		 WHERE `+whereSQL+fmt.Sprintf(" ORDER BY s.created_at DESC, s.id DESC LIMIT $%d OFFSET $%d", idx, idx+1),
 		args...,
 	)

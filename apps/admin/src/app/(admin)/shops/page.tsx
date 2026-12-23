@@ -212,7 +212,7 @@ export default function ShopsPage() {
                     <div className="text-xs text-[#68776D]">{s.owner.email}</div>
                   </td>
                   <td className="px-4 py-3 text-[#68776D]">{s.category.name}</td>
-                  <td className="px-4 py-3">Zone {s.zone}</td>
+                  <td className="px-4 py-3">{s.zone_name || `Zone ${s.zone}`}</td>
                   <td className="px-4 py-3">
                     <StatusBadge status={s.approval_status} />
                   </td>
@@ -250,7 +250,7 @@ export default function ShopsPage() {
             </div>
             <p className="text-xs text-[#68776D]">{s.owner.name} · {s.owner.email}</p>
             <div className="flex items-center justify-between text-xs pt-1">
-              <span>{s.category.name} · Zone {s.zone}</span>
+              <span>{s.category.name} · {s.zone_name || `Zone ${s.zone}`}</span>
               <span className={s.is_active ? "text-[#16834A] font-medium" : "text-[#68776D]"}>
                 {s.is_active ? "Active" : "Inactive"}
               </span>

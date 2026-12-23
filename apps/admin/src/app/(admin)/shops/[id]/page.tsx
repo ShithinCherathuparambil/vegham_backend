@@ -155,7 +155,7 @@ export default function ShopDetailPage({ params }: { params: Promise<{ id: strin
           <div>
             <h1 className="text-2xl font-bold text-[#101713]">{shop.name}</h1>
             <p className="text-xs text-[#68776D]">
-              {shop.category.name} · Zone {shop.zone} · v{shop.version}
+              {shop.category.name} · {shop.zone_name || `Zone ${shop.zone}`} · v{shop.version}
             </p>
           </div>
         </div>
