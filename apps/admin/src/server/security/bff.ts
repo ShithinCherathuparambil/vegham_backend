@@ -80,6 +80,8 @@ export function verifyOrigin(req: Request): boolean {
     const reqUrl = new URL(origin);
     const allowedUrl = new URL(allowed);
     if (reqUrl.origin === allowedUrl.origin) return true;
+    const forwardedHost = req.headers.get("x-forwarded-host") || req.headers.get("host");
+    if (forwardedHost && reqUrl.host === forwardedHost) return true;
     const isLocalHost = (h: string) => h === "localhost" || h === "127.0.0.1";
     return isLocalHost(reqUrl.hostname) && isLocalHost(allowedUrl.hostname) && reqUrl.port === allowedUrl.port;
   } catch {

@@ -52,6 +52,11 @@ export default function ShopsPage() {
     queryFn: () => bffFetch<{ data: Category[] }>("/catalog?kind=shop").then((r) => r.data),
   });
 
+  const { data: zones } = useQuery({
+    queryKey: ["admin", "zones"],
+    queryFn: () => bffFetch<{ data: { id: string; number: number; name: string; is_active: boolean }[] }>("/admin/zones").then((r) => r.data),
+  });
+
   const queryStr = new URLSearchParams({
     ...(debouncedQ ? { q: debouncedQ } : {}),
     ...(categoryId ? { category_id: categoryId } : {}),
@@ -122,10 +127,18 @@ export default function ShopsPage() {
           onChange={(e) => updateParam("zone", e.target.value)}
           className="min-h-[44px] rounded-xl border border-[#101713]/15 px-3 text-sm bg-white"
         >
-          <option value="">All Zones (1–6)</option>
-          {[1, 2, 3, 4, 5, 6].map((z) => (
-            <option key={z} value={String(z)}>Zone {z}</option>
-          ))}
+          <option value="">All Zones</option>
+          {(zones && zones.length > 0
+            ? zones.map((z) => (
+                <option key={z.id} value={String(z.number)}>
+                  {z.name}
+                </option>
+              ))
+            : [1, 2, 3, 4, 5, 6].map((z) => (
+                <option key={z} value={String(z)}>
+                  Zone {z}
+                </option>
+              )))}
         </select>
 
         <select
@@ -285,6 +298,7 @@ export default function ShopsPage() {
       {createOpen && (
         <CreateShopModal
           categories={categories || []}
+          zones={zones || []}
           onClose={() => setCreateOpen(false)}
           onCreated={() => {
             setCreateOpen(false);
@@ -314,10 +328,12 @@ function StatusBadge({ status }: { status: string }) {
 
 function CreateShopModal({
   categories,
+  zones,
   onClose,
   onCreated,
 }: {
   categories: Category[];
+  zones: { id: string; number: number; name: string; is_active: boolean }[];
   onClose: () => void;
   onCreated: () => void;
 }) {
@@ -451,9 +467,17 @@ function CreateShopModal({
               onChange={(e) => setForm({ ...form, zone: e.target.value })}
               className="min-h-[44px] rounded-xl border border-[#101713]/20 px-3 text-sm bg-white"
             >
-              {[1, 2, 3, 4, 5, 6].map((z) => (
-                <option key={z} value={String(z)}>Zone {z}</option>
-              ))}
+              {zones.length > 0
+                ? zones.map((z) => (
+                    <option key={z.id} value={String(z.number)}>
+                      {z.name}
+                    </option>
+                  ))
+                : [1, 2, 3, 4, 5, 6].map((z) => (
+                    <option key={z} value={String(z)}>
+                      Zone {z}
+                    </option>
+                  ))}
             </select>
           </div>
           <input
